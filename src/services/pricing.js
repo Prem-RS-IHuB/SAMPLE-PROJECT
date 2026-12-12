@@ -51,7 +51,8 @@ export function calculateOrderTotals(items, promoCode) {
 
   let discount = 0;
   if (promoCode) {
-    const rule = PROMO_RULES[promoCode.toUpperCase()];
+    const normalizedCode = promoCode.toUpperCase();
+    const rule = PROMO_RULES[normalizedCode];
     if (!rule) {
       throw new AppError(400, 'INVALID_PROMO_CODE', `Promo code "${promoCode}" is not valid`);
     }
@@ -59,7 +60,7 @@ export function calculateOrderTotals(items, promoCode) {
       throw new AppError(
         400,
         'PROMO_MINIMUM_NOT_MET',
-        `Promo code "${promoCode.toUpperCase()}" requires a minimum subtotal of $${rule.minSubtotal}`
+        `Promo code "${normalizedCode}" requires a minimum subtotal of $${rule.minSubtotal}`
       );
     }
     discount = roundCurrency(subtotal * rule.rate);
