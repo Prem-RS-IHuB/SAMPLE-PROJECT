@@ -53,3 +53,5 @@ npm run start:gateway
 npm run lint
 npm test
 ```
+
+> Promo tiers (`SAVE10`, `WELCOME20`) apply before tax calculation.
