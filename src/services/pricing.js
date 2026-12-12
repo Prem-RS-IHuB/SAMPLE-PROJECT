@@ -52,7 +52,7 @@ export function calculateOrderTotals(items, promoCode) {
   }
 
   const discountedSubtotal = roundCurrency(subtotal - discount);
-  const tax = roundCurrency(discountedSubtotal * env.taxRate);
+  const tax = roundCurrency(subtotal * env.taxRate);
   const shipping = discountedSubtotal >= env.freeShippingThreshold ? 0 : env.shippingFee;
   const total = roundCurrency(discountedSubtotal + tax + shipping);
 
