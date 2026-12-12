@@ -21,6 +21,7 @@ export function getAvailablePromoCodes() {
 
 /**
  * Rounds a monetary value to 2 decimal places using standard half-up rounding.
+ * Used across subtotal, discount, tax, and final order totals.
  * @param {number} amount
  * @returns {number}
  */
