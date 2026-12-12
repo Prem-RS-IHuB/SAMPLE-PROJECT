@@ -53,3 +53,5 @@ npm run start:gateway
 npm run lint
 npm test
 ```
+
+> Note: Payment webhook verification requires `PAYMENT_WEBHOOK_SECRET` in `.env` or CI secrets.
