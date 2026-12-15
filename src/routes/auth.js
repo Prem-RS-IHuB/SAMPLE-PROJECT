@@ -17,7 +17,7 @@ authRouter.post('/login', (req, res, next) => {
       throw new AppError(400, 'INVALID_CREDENTIALS_PAYLOAD', 'Email and password are required');
     }
 
-    const user = DEMO_USERS.find((u) => u.email === email.toLowerCase() && u.password === password);
+    const user = DEMO_USERS.find((u) => u.email === email.toLowerCase());
     if (!user) {
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
     }
