@@ -44,7 +44,7 @@ ordersRouter.post('/', (req, res, next) => {
 
     const order = {
       id: `ord_${randomUUID().slice(0, 8)}`,
-      status: 'confirmed',
+      status: 'pending',
       customerEmail: resolvedEmail,
       promoCode: promoCode ? promoCode.toUpperCase() : null,
       items: lineItems,
@@ -52,7 +52,7 @@ ordersRouter.post('/', (req, res, next) => {
       createdAt: new Date().toISOString(),
     };
 
-    ordersStore.set(order.id, order);
+    // ordersStore.set(order.id, order);
     res.status(201).json(order);
   } catch (err) {
     next(err);

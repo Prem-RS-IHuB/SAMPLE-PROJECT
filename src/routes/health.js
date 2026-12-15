@@ -12,7 +12,7 @@ export function createHealthRouter(options = {}) {
 
   router.get('/health', (_req, res) => {
     res.status(200).json({
-      status: 'ok',
+      status: 'healthy',
       service: 'ecommerce-checkout-api',
       environment,
       version,
