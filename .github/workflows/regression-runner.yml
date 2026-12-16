@@ -9,9 +9,9 @@ on:
         default: "main"
         type: string
       test_requests:
-        description: 'JSON array of HTTP checks, e.g. [{"method":"GET","path":"/health","expectedStatus":200}]'
+        description: 'JSON array of test intents, e.g. [{"targetFunction":"GET /promos","route":"GET /api/orders/promos","scenario":"happy_path","riskReason":"..."}]'
         required: false
-        default: '[{"method":"GET","path":"/health","expectedStatus":200}]'
+        default: "[]"
         type: string
 
 jobs:
@@ -45,7 +45,12 @@ jobs:
           const baseUrl = `http://127.0.0.1:${process.env.PORT}`;
           let parsed = JSON.parse(process.env.TEST_REQUESTS || "[]");
           if (typeof parsed === "string") parsed = JSON.parse(parsed);
-          const checks = parsed;
+          const intents = parsed;
+
+          if (!intents.length) {
+            console.log("No regression intents to run. Exiting.");
+            process.exit(0);
+          }
 
           const server = spawn("node", ["src/server.js"], {
             env: { ...process.env, HOST: "127.0.0.1" },
@@ -66,48 +71,76 @@ jobs:
             throw new Error("Server did not become healthy within 15s");
           }
 
+          function getExpectedStatuses(method, scenario) {
+            switch (scenario) {
+              case "missing_auth": return [401, 403];
+              case "invalid_input": return [400, 422];
+              case "not_found": return [404];
+              case "happy_path":
+              case "empty_state":
+              case "boundary":
+              default:
+                return method === "POST" ? [200, 201] : [200, 204];
+            }
+          }
+
+          async function getAuthToken() {
+            const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email: "buyer@example.com", password: "password123" }),
+            });
+            assert.equal(loginRes.status, 200, "Failed to obtain auth token");
+            const data = await loginRes.json();
+            return data.token;
+          }
+
           try {
             await waitForHealth();
             let authToken = null;
 
-            for (const check of checks) {
-              const headers = { "Content-Type": "application/json", ...(check.headers ?? {}) };
-              const needsAuth = check.auth || headers.Authorization?.includes("{{AUTH_TOKEN}}");
+            for (const intent of intents) {
+              const [rawMethod, ...pathParts] = intent.route.trim().split(/\s+/);
+              const method = rawMethod.toUpperCase();
+              let path = pathParts.join(" ");
 
-              if (needsAuth) {
-                if (!authToken) {
-                  const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ email: "buyer@example.com", password: "password123" }),
-                  });
-                  assert.equal(loginRes.status, 200, "Failed to obtain auth token");
-                  ({ token: authToken } = await loginRes.json());
-                }
+              // Replace Express :param placeholders (e.g. /api/orders/:id)
+              if (path.includes(":")) {
+                path = path.replace(
+                  /:[^/]+/g,
+                  intent.scenario === "not_found" ? "non-existent-id" : "1"
+                );
+              }
+
+              const headers = { "Content-Type": "application/json" };
+
+              // Attach token unless testing missing_auth (public routes safely ignore it)
+              if (intent.scenario !== "missing_auth") {
+                if (!authToken) authToken = await getAuthToken();
                 headers.Authorization = `Bearer ${authToken}`;
               }
 
-              const res = await fetch(`${baseUrl}${check.path}`, {
-                method: check.method ?? "GET",
-                headers,
-                body: check.body
-                  ? (typeof check.body === "string" ? check.body : JSON.stringify(check.body))
-                  : undefined,
-              });
+              const body = ["POST", "PUT", "PATCH"].includes(method)
+                ? JSON.stringify({})
+                : undefined;
 
+              const expected = getExpectedStatuses(method, intent.scenario);
+              const res = await fetch(`${baseUrl}${path}`, { method, headers, body });
               const text = await res.text();
-              console.log(`${check.method ?? "GET"} ${check.path} -> ${res.status} (expected ${check.expectedStatus ?? 200})`);
-              assert.equal(res.status, check.expectedStatus ?? 200, `Unexpected status for ${check.path}: ${text}`);
 
-              if (check.assertBodyKeys?.length) {
-                const json = JSON.parse(text);
-                for (const key of check.assertBodyKeys) {
-                  assert.ok(key in json, `Missing key "${key}" in response for ${check.path}`);
-                }
-              }
+              console.log(`\n--- ${intent.route} [${intent.scenario}] ---`);
+              console.log(`Target : ${intent.targetFunction}`);
+              console.log(`Reason : ${intent.riskReason}`);
+              console.log(`Result : ${res.status} (expected ${expected.join(" or ")})`);
+
+              assert.ok(
+                expected.includes(res.status),
+                `Unexpected status for ${method} ${path} (${intent.scenario}): got ${res.status}, body: ${text}`
+              );
             }
-            console.log(`All ${checks.length} regression check(s) passed.`);
+
+            console.log(`\nAll ${intents.length} regression check(s) passed.`);
           } finally {
             server.kill("SIGTERM");
-          }  
+          }
           EOF
