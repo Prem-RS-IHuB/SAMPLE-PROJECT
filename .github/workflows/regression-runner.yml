@@ -109,4 +109,5 @@ jobs:
             console.log(`All ${checks.length} regression check(s) passed.`);
           } finally {
             server.kill("SIGTERM");
-          }  EOF
+          }  
+          EOF
