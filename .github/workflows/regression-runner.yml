@@ -70,7 +70,9 @@ jobs:
 
             for (const check of checks) {
               const headers = { "Content-Type": "application/json", ...(check.headers ?? {}) };
-              if (check.auth && !headers.Authorization) {
+              const needsAuth = check.auth || headers.Authorization?.includes("{{AUTH_TOKEN}}");
+
+              if (needsAuth) {
                 if (!authToken) {
                   const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
                     method: "POST",
@@ -82,6 +84,26 @@ jobs:
                 }
                 headers.Authorization = `Bearer ${authToken}`;
               }
+
+              const res = await fetch(`${baseUrl}${check.path}`, {
+                method: check.method ?? "GET",
+                headers,
+                body: check.body
+                  ? (typeof check.body === "string" ? check.body : JSON.stringify(check.body))
+                  : undefined,
+              });
+
+              const text = await res.text();
+              console.log(`${check.method ?? "GET"} ${check.path} -> ${res.status} (expected ${check.expectedStatus ?? 200})`);
+              assert.equal(res.status, check.expectedStatus ?? 200, `Unexpected status for ${check.path}: ${text}`);
+
+              if (check.assertBodyKeys?.length) {
+                const json = JSON.parse(text);
+                for (const key of check.assertBodyKeys) {
+                  assert.ok(key in json, `Missing key "${key}" in response for ${check.path}`);
+                }
+              }
+            }
 
               const res = await fetch(`${baseUrl}${check.path}`, {
                 method: check.method ?? "GET",
