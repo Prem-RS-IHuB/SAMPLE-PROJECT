@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { AppError } from '../middleware/errorHandler.js';
 import { requireAuth } from '../middleware/auth.js';
 import { reserveItems } from '../services/inventory.js';
-import { calculateOrderTotals } from '../services/pricing.js';
+import { calculateOrderTotals, getAvailablePromoCodes } from '../services/pricing.js';
 
 export const ordersRouter = Router();
 
@@ -23,6 +23,11 @@ ordersRouter.get('/', (req, res) => {
     (o) => req.user.role === 'admin' || o.customerEmail === req.user.email
   );
   res.status(200).json({ count: orders.length, orders });
+});
+
+ordersRouter.get('/promos', (_req, res) => {
+  const promos = getAvailablePromoCodes();
+  res.status(200).json({ count: promos.length, promos });
 });
 
 ordersRouter.post('/', (req, res, next) => {
