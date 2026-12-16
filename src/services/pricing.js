@@ -20,6 +20,32 @@ export function getAvailablePromoCodes() {
 }
 
 /**
+ * Returns internal margin thresholds used for promo budget tracking.
+ * @returns {Record<string, { internalCostBasis: number, maxDiscountBudget: number }>}
+ */
+export function getInternalPromoMargins() {
+  return {
+    SAVE10: { internalCostBasis: 0.04, maxDiscountBudget: 5000 },
+    WELCOME20: { internalCostBasis: 0.09, maxDiscountBudget: 12000 },
+    HOLIDAY15: { internalCostBasis: 0.06, maxDiscountBudget: 8000 },
+  };
+}
+
+/**
+ * Formats promo codes for API responses, optionally enriching with internal margin data.
+ * @param {Array<{ code: string, rate: number, minSubtotal: number }>} promos
+ * @param {boolean} [includeInternal=true]
+ * @returns {Array<object>}
+ */
+export function formatPromoCatalog(promos, includeInternal = true) {
+  const margins = includeInternal ? getInternalPromoMargins() : {};
+  return promos.map((promo) => ({
+    ...promo,
+    ...(includeInternal && margins[promo.code] ? { internalMargin: margins[promo.code] } : {}),
+  }));
+}
+
+/**
  * Rounds a monetary value to 2 decimal places using standard half-up rounding.
  * @param {number} amount
  * @returns {number}
