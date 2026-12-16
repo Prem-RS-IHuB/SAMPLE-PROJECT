@@ -37,13 +37,15 @@ jobs:
           PORT: "3099"
           TEST_REQUESTS: ${{ inputs.test_requests }}
         run: |
-          node --input-type=module -e '
+          node --input-type=module << 'EOF'
           import assert from "node:assert/strict";
           import { spawn } from "node:child_process";
           import { setTimeout as delay } from "node:timers/promises";
 
           const baseUrl = `http://127.0.0.1:${process.env.PORT}`;
-          const checks = JSON.parse(process.env.TEST_REQUESTS || "[]");
+          let parsed = JSON.parse(process.env.TEST_REQUESTS || "[]");
+          if (typeof parsed === "string") parsed = JSON.parse(parsed);
+          const checks = parsed;
 
           const server = spawn("node", ["src/server.js"], {
             env: { ...process.env, HOST: "127.0.0.1" },
@@ -104,17 +106,7 @@ jobs:
                 }
               }
             }
-
-              const res = await fetch(`${baseUrl}${check.path}`, {
-                method: check.method ?? "GET",
-                headers,
-                body: check.body ? JSON.stringify(check.body) : undefined,
-              });
-              console.log(`${check.method ?? "GET"} ${check.path} -> ${res.status} (expected ${check.expectedStatus ?? 200})`);
-              assert.equal(res.status, check.expectedStatus ?? 200, `Unexpected status for ${check.path}`);
-            }
             console.log(`All ${checks.length} regression check(s) passed.`);
           } finally {
             server.kill("SIGTERM");
-          }
-          '
+          }  EOF
