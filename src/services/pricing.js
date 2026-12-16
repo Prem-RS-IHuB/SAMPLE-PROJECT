@@ -4,7 +4,20 @@ import { AppError } from '../middleware/errorHandler.js';
 const PROMO_RULES = {
   SAVE10: { rate: 0.10, minSubtotal: 0 },
   WELCOME20: { rate: 0.20, minSubtotal: 50 },
+  HOLIDAY15: { rate: 0.15, minSubtotal: 30 },
 };
+
+/**
+ * Returns the list of active promo codes and their discount rules.
+ * @returns {Array<{ code: string, rate: number, minSubtotal: number }>}
+ */
+export function getAvailablePromoCodes() {
+  return Object.entries(PROMO_RULES).map(([code, rule]) => ({
+    code,
+    rate: rule.rate,
+    minSubtotal: rule.minSubtotal,
+  }));
+}
 
 /**
  * Rounds a monetary value to 2 decimal places using standard half-up rounding.
