@@ -38,7 +38,7 @@ jobs:
           TEST_REQUESTS: ${{ inputs.test_requests }}
         run: |
           node --input-type=module << 'EOF'
-          import assert from "node:assert/strict";
+          import { writeFileSync } from "node:fs";
           import { spawn } from "node:child_process";
           import { setTimeout as delay } from "node:timers/promises";
 
@@ -47,8 +47,11 @@ jobs:
           if (typeof parsed === "string") parsed = JSON.parse(parsed);
           const intents = parsed;
 
+          const results = [];
+
           if (!intents.length) {
             console.log("No regression intents to run. Exiting.");
+            writeFileSync("results.json", JSON.stringify(results));
             process.exit(0);
           }
 
@@ -90,10 +93,14 @@ jobs:
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ email: "buyer@example.com", password: "password123" }),
             });
-            assert.equal(loginRes.status, 200, "Failed to obtain auth token");
+            if (loginRes.status !== 200) {
+              throw new Error(`Failed to obtain auth token: HTTP ${loginRes.status}`);
+            }
             const data = await loginRes.json();
             return data.token;
           }
+
+          let failed = 0;
 
           try {
             await waitForHealth();
@@ -104,7 +111,6 @@ jobs:
               const method = rawMethod.toUpperCase();
               let path = pathParts.join(" ");
 
-              // Replace Express :param placeholders (e.g. /api/orders/:id)
               if (path.includes(":")) {
                 path = path.replace(
                   /:[^/]+/g,
@@ -113,8 +119,6 @@ jobs:
               }
 
               const headers = { "Content-Type": "application/json" };
-
-              // Attach token unless testing missing_auth (public routes safely ignore it)
               if (intent.scenario !== "missing_auth") {
                 if (!authToken) authToken = await getAuthToken();
                 headers.Authorization = `Bearer ${authToken}`;
@@ -127,20 +131,77 @@ jobs:
               const expected = getExpectedStatuses(method, intent.scenario);
               const res = await fetch(`${baseUrl}${path}`, { method, headers, body });
               const text = await res.text();
+              const passed = expected.includes(res.status);
 
               console.log(`\n--- ${intent.route} [${intent.scenario}] ---`);
               console.log(`Target : ${intent.targetFunction}`);
               console.log(`Reason : ${intent.riskReason}`);
               console.log(`Result : ${res.status} (expected ${expected.join(" or ")})`);
 
-              assert.ok(
-                expected.includes(res.status),
-                `Unexpected status for ${method} ${path} (${intent.scenario}): got ${res.status}, body: ${text}`
-              );
+              results.push({
+                targetFunction: intent.targetFunction,
+                route: intent.route,
+                scenario: intent.scenario,
+                riskReason: intent.riskReason,
+                expectedStatuses: expected,
+                actualStatus: res.status,
+                passed,
+                responseSnippet: passed ? undefined : text.slice(0, 300),
+              });
+
+              if (!passed) failed++;
             }
 
-            console.log(`\nAll ${intents.length} regression check(s) passed.`);
+            if (failed > 0) {
+              console.error(`\n${failed} regression check(s) failed.`);
+              process.exitCode = 1;
+            } else {
+              console.log(`\nAll ${intents.length} regression check(s) passed.`);
+            }
           } finally {
+            writeFileSync("results.json", JSON.stringify(results));
             server.kill("SIGTERM");
+          }
+          EOF
+
+      - name: Send results back to workbench
+        if: always()
+        env:
+          CALLBACK_URL: ${{ secrets.WORKBENCH_CALLBACK_URL }}
+          SHA: ${{ inputs.sha || 'main' }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$CALLBACK_URL" ]; then
+            echo "WORKBENCH_CALLBACK_URL secret is not set; skipping callback."
+            exit 0
+          fi
+          node --input-type=module << 'EOF'
+          import { existsSync, readFileSync } from "node:fs";
+
+          const results = existsSync("results.json")
+            ? JSON.parse(readFileSync("results.json", "utf8"))
+            : [];
+
+          const payload = {
+            sha: process.env.SHA,
+            status: process.env.JOB_STATUS,
+            runUrl: process.env.RUN_URL,
+            total: results.length,
+            passed: results.filter((r) => r.passed).length,
+            failed: results.filter((r) => !r.passed).length,
+            results,
+          };
+
+          const res = await fetch(process.env.CALLBACK_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+
+          console.log(`Workbench callback responded with HTTP ${res.status}`);
+          if (!res.ok) {
+            console.error(await res.text());
+            process.exit(1);
           }
           EOF
