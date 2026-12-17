@@ -53,3 +53,5 @@ npm run start:gateway
 npm run lint
 npm test
 ```
+
+> Cache warm-up targets a `<30ms` SLA at startup.
